@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-12-02T10:43:31+00:00",
-  "data_release_tag": "weekly-2026-12-02",
+  "updated_at": "2026-12-03T15:01:32+00:00",
+  "data_release_tag": "weekly-2026-12-03",
   "reports": {
     "crop_progress": {
       "latest_release_key": "2026-11-30",
@@ -7610,14 +7610,15 @@
       }
     },
     "export_sales": {
-      "latest_release_key": "2026-11-27",
+      "latest_release_key": "2026-12-03",
       "latest_number": null,
-      "total_rows": 1411381,
+      "total_rows": 1412725,
       "shards_written": [
         "bronze__export_sales__base.tar.gz",
         "bronze__export_sales__2026-11.tar.gz",
         "bronze__export_sales__2026-11.2.tar.gz",
-        "bronze__export_sales__2026-11.3.tar.gz"
+        "bronze__export_sales__2026-11.3.tar.gz",
+        "bronze__export_sales__2026-12.tar.gz"
       ],
       "releases": {
         "2026-11-05": {
@@ -7671,6 +7672,19 @@
           "fetched_at": "2026-11-27T21:02:48+00:00",
           "status": "ok",
           "shard": "bronze__export_sales__2026-11.3.tar.gz"
+        },
+        "2026-12-03": {
+          "source": "fas_esr_api",
+          "file": "export_sales/2026-12-03.json.gz",
+          "url": "https://api.fas.usda.gov",
+          "sha256": "65657aa8c9aa1ed4999e749138bc882813f5fb3ffe2ac7d709355f1c075c3564",
+          "bytes": 46047,
+          "release_date": "2026-12-03",
+          "release_ts_utc": "2026-12-03T13:33:00+00:00",
+          "edition": 1,
+          "fetched_at": "2026-12-03T14:59:49+00:00",
+          "status": "ok",
+          "shard": "bronze__export_sales__2026-12.tar.gz"
         }
       }
     },
