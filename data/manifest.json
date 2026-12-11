@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "updated_at": "2026-12-03T15:01:32+00:00",
-  "data_release_tag": "weekly-2026-12-03",
+  "updated_at": "2026-12-11T05:47:38+00:00",
+  "data_release_tag": "data-2026-12",
   "reports": {
     "crop_progress": {
       "latest_release_key": "2026-11-30",
@@ -7610,15 +7610,16 @@
       }
     },
     "export_sales": {
-      "latest_release_key": "2026-12-03",
+      "latest_release_key": "2026-12-10",
       "latest_number": null,
-      "total_rows": 1412725,
+      "total_rows": 1414077,
       "shards_written": [
         "bronze__export_sales__base.tar.gz",
         "bronze__export_sales__2026-11.tar.gz",
         "bronze__export_sales__2026-11.2.tar.gz",
         "bronze__export_sales__2026-11.3.tar.gz",
-        "bronze__export_sales__2026-12.tar.gz"
+        "bronze__export_sales__2026-12.tar.gz",
+        "bronze__export_sales__2026-12.2.tar.gz"
       ],
       "releases": {
         "2026-11-05": {
@@ -7685,6 +7686,19 @@
           "fetched_at": "2026-12-03T14:59:49+00:00",
           "status": "ok",
           "shard": "bronze__export_sales__2026-12.tar.gz"
+        },
+        "2026-12-10": {
+          "source": "fas_esr_api",
+          "file": "export_sales/2026-12-10.json.gz",
+          "url": "https://api.fas.usda.gov",
+          "sha256": "f4dd8ce6d67ddfa0f794e7c054eda0cb8b1459f08218ac9a6feffd1da0969db3",
+          "bytes": 49173,
+          "release_date": "2026-12-10",
+          "release_ts_utc": "2026-12-10T23:15:00+00:00",
+          "edition": 1,
+          "fetched_at": "2026-12-11T05:45:53+00:00",
+          "status": "ok",
+          "shard": "bronze__export_sales__2026-12.2.tar.gz"
         }
       }
     },
@@ -10349,12 +10363,13 @@
       }
     },
     "wasde": {
-      "latest_release_key": "2026-11",
-      "latest_number": 677,
-      "total_rows": 857965,
+      "latest_release_key": "2026-12",
+      "latest_number": 678,
+      "total_rows": 863015,
       "shards_written": [
         "bronze__wasde__base.tar.gz",
-        "bronze__wasde__2026-11.tar.gz"
+        "bronze__wasde__2026-11.tar.gz",
+        "bronze__wasde__2026-12.tar.gz"
       ],
       "releases": {
         "2010-07": {
@@ -12878,6 +12893,19 @@
           "fetched_at": "2026-11-10T19:38:12+00:00",
           "status": "ok",
           "shard": "bronze__wasde__2026-11.tar.gz"
+        },
+        "2026-12": {
+          "source": "usda_csv",
+          "file": "usda_csv/2026-12.csv",
+          "url": "https://www.usda.gov/sites/default/files/documents/oce-wasde-report-data-2026-12.csv",
+          "sha256": "042bceb8c895c6fe73e567c741b8c1011ff9db32bc4981f38ec161f1f14dd138",
+          "bytes": 1004373,
+          "release_date": "2026-12-10",
+          "release_ts_utc": "2026-12-10T17:00:00+00:00",
+          "edition": 1,
+          "fetched_at": "2026-12-11T05:45:21+00:00",
+          "status": "ok",
+          "shard": "bronze__wasde__2026-12.tar.gz"
         }
       }
     }
