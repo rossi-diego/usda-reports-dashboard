@@ -432,6 +432,10 @@ data/manifest.json   audit trail of every ingested release (schema v2; data live
   the Crop Progress JSON, CI overlays a recorded cut-C set (`web/e2e/fixtures/cut-c/`) on the
   downloaded release; afterwards it tests the real files.
 - **Charts:** colour palette validated for colour-vision deficiency and contrast in light and dark mode.
+- **Publishing:** the release step uploads only the files a release lacks or holds with other
+  bytes (`usda-reports release-pending`: sha256 against GitHub's asset digests), retries, and
+  publishes a release only once every file matches, so a GitHub error mid-upload can no longer
+  leave a release without files. `token-expiry.yml` fails 21 days before `VERCEL_TOKEN` expires.
 
 ## Known limitations
 
