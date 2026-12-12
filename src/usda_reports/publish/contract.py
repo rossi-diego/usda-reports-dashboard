@@ -39,6 +39,18 @@ def datasets_changed(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> li
     return sorted(f for f in a.keys() | b.keys() if a.get(f) != b.get(f))
 
 
+def pending_assets(local: dict[str, str], assets: list[dict[str, Any]]) -> list[str]:
+    """Names of this build's files that a release lacks or holds with other bytes, sorted.
+
+    ``local`` maps each file name to the sha256 (hex) of this build's copy; ``assets`` are the
+    release's assets as the GitHub REST API lists them. An asset counts only when it is fully
+    uploaded and its ``digest`` (``sha256:<hex>``) matches, so a file whose upload broke off, or
+    one stored before GitHub recorded digests, is uploaded again. Release assets that are not in
+    ``local`` are ignored: publishing never deletes."""
+    have = {str(a["name"]): a.get("digest") for a in assets if a.get("state") == "uploaded"}
+    return sorted(name for name, sha in local.items() if have.get(name) != f"sha256:{sha}")
+
+
 def is_release_tag(tag: str) -> bool:
     return bool(DATA_TAG_RE.match(tag) or WEEKLY_TAG_RE.match(tag))
 

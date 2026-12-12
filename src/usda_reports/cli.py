@@ -546,6 +546,36 @@ def datasets_changed_cmd(
     typer.echo("true" if diff else "false")
 
 
+@app.command("release-pending")
+def release_pending(
+    assets: Annotated[
+        Path,
+        typer.Argument(help="The release's assets from the REST API: a JSON array or JSON Lines"),
+    ],
+    files: Annotated[list[Path], typer.Argument(help="This build's files for that release")],
+) -> None:
+    """Print the files the release still lacks or holds with other bytes, one path per line;
+    nothing when it matches this build (each file's sha256 against the asset's digest)."""
+    import json as _json
+
+    from usda_reports.publish.catalogue import sha256_file
+    from usda_reports.publish.contract import pending_assets
+
+    by_name = {f.name: f for f in files}
+    if len(by_name) != len(files):
+        raise typer.BadParameter("two files share a name; a release holds one asset per name")
+    text = assets.read_text(encoding="utf-8").strip()
+    rows = (
+        _json.loads(text)
+        if text.startswith("[")
+        else [_json.loads(line) for line in text.splitlines() if line.strip()]
+    )
+    pending = pending_assets({n: sha256_file(f) for n, f in by_name.items()}, rows)
+    log.info("release.compared", files=len(by_name), assets=len(rows), pending=pending)
+    for name in pending:
+        typer.echo(by_name[name])
+
+
 @app.command("insights-schema")
 def insights_schema(
     out: Annotated[Path, typer.Option(help="Where to write the JSON Schema")] = Path(
