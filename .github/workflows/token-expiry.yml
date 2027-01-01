@@ -1,0 +1,64 @@
+# Warns before VERCEL_TOKEN expires: without it the release cannot deploy the site. Fails
+# WARN_DAYS before the expiry date, so GitHub's "Run failed: Token expiry check" email arrives
+# while there is time to replace the secret. Same check as soy-outlook's REFRESH_TOKEN, after
+# that PAT expired unnoticed in December 2026.
+name: Token expiry check
+
+on:
+  schedule:
+    # Mondays and Thursdays: a few warnings inside the window even if GitHub skips a run.
+    - cron: "47 10 * * 1,4"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/token-expiry.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  vercel-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      WARN_DAYS: 21
+    steps:
+      - name: VERCEL_TOKEN is valid and not about to expire
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "No VERCEL_TOKEN in this pull request (fork): nothing to check." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error title=VERCEL_TOKEN missing::The repository secret VERCEL_TOKEN is not set; the release cannot deploy."
+            exit 1
+          fi
+          # Metadata of the token that authenticates the request (expiresAt in ms, if any).
+          code=$(curl -sS -m 20 -o /tmp/token.json -w '%{http_code}' \
+            -H "Authorization: Bearer $VERCEL_TOKEN" https://api.vercel.com/v5/user/tokens/current) || code=000
+          case "$code" in
+            200) ;;
+            401|403)
+              echo "::error title=VERCEL_TOKEN rejected::Vercel answered HTTP $code: the token is expired or revoked. The release cannot deploy until it is replaced."
+              exit 1 ;;
+            *)
+              echo "::error title=Vercel API unavailable::HTTP $code from api.vercel.com; the token could not be checked."
+              exit 1 ;;
+          esac
+          if [ -n "$(jq -r '.token.leakedAt // empty' /tmp/token.json)" ]; then
+            echo "::error title=VERCEL_TOKEN leaked::Vercel marked this token as leaked: revoke it and replace the secret."
+            exit 1
+          fi
+          expires_ms=$(jq -r '.token.expiresAt // empty' /tmp/token.json)
+          if [ -z "$expires_ms" ]; then
+            echo "VERCEL_TOKEN is valid and has no expiry date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          expires=$(( expires_ms / 1000 ))
+          when=$(date -u -d "@$expires" '+%Y-%m-%d %H:%M UTC')
+          days=$(( (expires - $(date -u +%s)) / 86400 ))
+          echo "VERCEL_TOKEN is valid and expires on $when ($days days)." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$days" -lt "$WARN_DAYS" ]; then
+            echo "::error title=VERCEL_TOKEN expires in $days days::It expires on $when. Create a new token in Vercel and update the VERCEL_TOKEN secret before then."
+            exit 1
+          fi

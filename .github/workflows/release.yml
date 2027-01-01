@@ -363,6 +363,45 @@ jobs:
         run: |
           tag="${{ steps.build.outputs.tag }}"
           mode="${{ steps.plan.outputs.mode }}"
+          # Idempotent gh calls only (view, edit): up to 4 tries.
+          retry() {
+            local n
+            for n in 1 2 3 4; do
+              "$@" && return 0
+              echo "::warning::'$*' failed (try $n of 4)" >&2
+              sleep $(( n * 10 ))
+            done
+            return 1
+          }
+          # sync_release TAG FILE...: uploads only the files the release lacks or holds with
+          # other bytes, then checks every file's sha256 against the asset digests. A full
+          # `gh release upload --clobber` deletes each asset before re-uploading it, so a GitHub
+          # 500 halfway through left data-2026-12 without three files (2026-12-12). Each check
+          # re-reads the release, so a retry resumes where the last attempt stopped, and a new
+          # release is only published once it matches this build.
+          sync_release() {
+            local tag="$1" check id out=""
+            shift
+            local -a pending=()
+            for check in 1 2 3 4 5 6; do
+              if [ "$check" -gt 1 ]; then sleep $(( (check - 1) * 10 )); fi
+              id=$(gh release view "$tag" --json databaseId -q .databaseId) || continue
+              gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" \
+                --jq '.[] | tojson' > /tmp/assets.jsonl || continue
+              out=$(usda-reports release-pending /tmp/assets.jsonl "$@") || continue
+              if [ -z "$out" ]; then
+                echo "Release $tag holds all $# files of this build (sha256 checked)." >> "$GITHUB_STEP_SUMMARY"
+                return 0
+              fi
+              mapfile -t pending <<< "$out"
+              [ "$check" -lt 6 ] || break
+              echo "Check $check: ${#pending[@]} file(s) missing or different on $tag, uploading them."
+              gh release upload "$tag" "${pending[@]}" --clobber \
+                || echo "::warning::Upload to $tag failed (check $check of 6); retrying."
+            done
+            echo "::error title=Release $tag incomplete::Still missing or different after 6 checks: ${pending[*]:-the release could not be read}"
+            return 1
+          }
           # Bronze shards first: the manifest in the data release points at them.
           shards="${{ steps.build.outputs.shards }}"
           if [ -n "$shards" ]; then
@@ -370,7 +409,9 @@ jobs:
               gh release create "$BRONZE_STORE" --prerelease --latest=false --title "Bronze store (append-only)" \
                 --notes "Raw USDA files as delta shards (bronze__<report>__base / __<YYYY-MM>). Never edited or pruned: every data-* manifest names the shards it was built from."
             fi
-            for s in $shards; do gh release upload "$BRONZE_STORE" "data/shards/$s" --clobber; done
+            shard_files=()
+            for s in $shards; do shard_files+=("data/shards/$s"); done
+            sync_release "$BRONZE_STORE" "${shard_files[@]}"
           fi
           case "$tag" in
             data-*)
@@ -381,12 +422,18 @@ jobs:
           print("Automated WASDE data release.\n\n### Headlines\n" + "\n".join(f"- {h['sentence']}" for h in o["highlights"]))
           PY
               if gh release view "$tag" >/dev/null 2>&1; then
-                gh release upload "$tag" data/publish/* --clobber
-                gh release edit "$tag" --notes-file /tmp/notes.md
+                sync_release "$tag" data/publish/*
+                # A draft left by a run that failed before publishing is published now: drafts
+                # are never Latest, so Soy Outlook would keep reading the previous month.
+                if [ "$(retry gh release view "$tag" --json isDraft -q .isDraft)" = "true" ]; then
+                  retry gh release edit "$tag" --notes-file /tmp/notes.md --draft=false --latest
+                else
+                  retry gh release edit "$tag" --notes-file /tmp/notes.md
+                fi
               else
                 gh release create "$tag" --draft --title "WASDE $label" --notes-file /tmp/notes.md
-                gh release upload "$tag" data/publish/*
-                gh release edit "$tag" --draft=false --latest
+                sync_release "$tag" data/publish/*
+                retry gh release edit "$tag" --draft=false --latest
               fi
               ;;
             weekly-*)
@@ -408,8 +455,8 @@ jobs:
               [ -n "$parts" ] || parts="Rebuild"
               printf 'Automated weekly build: %s. Latest releases included: U.S. Export Sales %s (FAS ESR), NASS Fats & Oils %s, NASS Crop Progress %s, NASS Grain Stocks %s.\n\nPrerelease, never marked Latest: the latest data-* release stays the monthly WASDE release.\n' "$parts" "$esr" "$crush" "$cp" "$gs" > /tmp/notes.md
               gh release create "$tag" --draft --prerelease --latest=false --title "$parts" --notes-file /tmp/notes.md
-              gh release upload "$tag" data/publish/*
-              gh release edit "$tag" --draft=false --prerelease --latest=false
+              sync_release "$tag" data/publish/*
+              retry gh release edit "$tag" --draft=false --prerelease --latest=false
               ;;
             *) echo "::error::unexpected release tag '$tag'"; exit 1 ;;
           esac

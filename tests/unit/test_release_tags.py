@@ -16,6 +16,7 @@ from usda_reports.publish.contract import (
     WEEKLY_TAG_RE,
     datasets_changed,
     is_release_tag,
+    pending_assets,
     release_contract_problems,
     weekly_tag,
 )
@@ -68,6 +69,60 @@ def test_datasets_changed_detects_bytes_new_and_removed_files():
     assert datasets_changed(old, [old[0], {"file": "b.csv.gz", "sha256": "3"}]) == ["b.csv.gz"]
     assert datasets_changed(old, [*old, {"file": "c.parquet", "sha256": "4"}]) == ["c.parquet"]
     assert datasets_changed(old, old[:1]) == ["b.csv.gz"]
+
+
+def test_pending_assets_compares_bytes_and_ignores_extra_assets():
+    """2026-12-12: a GitHub 500 during `gh release upload --clobber` left data-2026-12 without
+    three files. Publishing now uploads only what the release lacks or holds with other bytes,
+    and checks the result the same way."""
+    local = {"a.parquet": "aa", "b.csv.gz": "bb", "c.json": "cc", "d.csv": "dd", "e.csv": "ee"}
+    assets = [
+        {"name": "a.parquet", "digest": "sha256:aa", "state": "uploaded"},  # current
+        {"name": "b.csv.gz", "digest": "sha256:00", "state": "uploaded"},  # other bytes
+        {"name": "d.csv", "digest": None, "state": "uploaded"},  # stored before digests
+        {"name": "e.csv", "digest": "sha256:ee", "state": "starter"},  # upload broke off
+        {"name": "old.csv", "digest": "sha256:ff", "state": "uploaded"},  # not in this build
+    ]
+    assert pending_assets(local, assets) == ["b.csv.gz", "c.json", "d.csv", "e.csv"]
+    assert pending_assets(local, []) == sorted(local)
+    current = [{"name": n, "digest": f"sha256:{h}", "state": "uploaded"} for n, h in local.items()]
+    assert pending_assets(local, current) == []
+
+
+def test_release_pending_cli_prints_only_the_paths_to_upload(tmp_path):
+    """The workflow uploads exactly what stdout lists (logs go to stderr). JSON Lines (gh api
+    --paginate) and a JSON array are both accepted; no assets means every file is pending."""
+    import json
+    import subprocess
+    import sys
+
+    from usda_reports.publish.catalogue import sha256_file
+
+    def pending(listing, *files):
+        cmd = [sys.executable, "-c", "from usda_reports.cli import app; app()", "release-pending"]
+        res = subprocess.run(
+            [*cmd, str(listing), *map(str, files)], capture_output=True, text=True, check=False
+        )
+        return res.returncode, res.stdout.splitlines()
+
+    same, changed = tmp_path / "same.parquet", tmp_path / "changed.csv"
+    same.write_bytes(b"unchanged")
+    changed.write_bytes(b"new bytes")
+    assets = [
+        {"name": "same.parquet", "digest": f"sha256:{sha256_file(same)}", "state": "uploaded"},
+        {"name": "changed.csv", "digest": "sha256:0", "state": "uploaded"},
+    ]
+    lines, array, empty = tmp_path / "a.jsonl", tmp_path / "a.json", tmp_path / "empty.jsonl"
+    lines.write_text("\n".join(json.dumps(a) for a in assets) + "\n", encoding="utf-8")
+    array.write_text(json.dumps(assets), encoding="utf-8")
+    empty.write_text("", encoding="utf-8")
+    assert pending(lines, same, changed) == (0, [str(changed)])
+    assert pending(array, same, changed) == (0, [str(changed)])
+    assert pending(empty, same, changed) == (0, [str(changed), str(same)])
+    dup = tmp_path / "sub"
+    dup.mkdir()
+    (dup / "same.parquet").write_bytes(b"x")
+    assert pending(array, same, dup / "same.parquet")[0] != 0
 
 
 def test_catalogue_csv_timestamps_are_utc_on_any_machine(tmp_path):
